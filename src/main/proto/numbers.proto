@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+option java_package = "org.example.grpc";
+option java_outer_classname = "NumberStreamProto";
+option java_multiple_files = true;
+
+service NumberStreamService {
+  rpc StreamNumbers(NumberRequest) returns (stream NumberResponse);
+}
+
+message NumberRequest {
+  int32 firstValue = 1;
+  int32 lastValue  = 2;
+}
+
+message NumberResponse {
+  int32 value = 1;
+}
