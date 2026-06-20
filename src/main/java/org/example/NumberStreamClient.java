@@ -2,18 +2,21 @@ package org.example;
 
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
-import io.grpc.stub.StreamObserver;
 import org.example.grpc.NumberRequest;
-import org.example.grpc.NumberResponse;
 import org.example.grpc.NumberStreamServiceGrpc;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class NumberStreamClient {
+    private static final Logger log = LoggerFactory.getLogger(NumberStreamClient.class);
 
     public static void main(String[] args) throws Exception {
+        log.info("numbers Client is starting...");
+
         ManagedChannel channel = ManagedChannelBuilder
                 .forAddress("localhost", 9090)
                 .usePlaintext()
@@ -24,35 +27,21 @@ public class NumberStreamClient {
 
         AtomicInteger pendingValue = new AtomicInteger(0);
         AtomicBoolean hasNewValue  = new AtomicBoolean(false);
+        AtomicBoolean streamDone   = new AtomicBoolean(false);
 
         NumberRequest request = NumberRequest.newBuilder()
-                .setFirstValue(0)
-                .setLastValue(30)
+                .setFirstValue(1)
+                .setLastValue(10)
                 .build();
 
-        stub.streamNumbers(request, new StreamObserver<NumberResponse>() {
-            @Override
-            public void onNext(NumberResponse response) {
-                int v = response.getValue();
-                pendingValue.set(v);
-                hasNewValue.set(true);
-                System.out.println("    число от сервера:" + v);
-            }
+        stub.streamNumbers(request, new ClientStreamObserver(pendingValue, hasNewValue, streamDone));
 
-            @Override
-            public void onError(Throwable t) {
-                System.err.println("Stream error: " + t.getMessage());
-            }
+        int currentValue = 1;
+        log.info("currentValue:{}", currentValue);
 
-            @Override
-            public void onCompleted() {
-                System.out.println("    [stream completed]");
-            }
-        });
-
-        int currentValue = 0;
-        for (int i = 0; i < 50; i++) {
+        while (true) {
             Thread.sleep(1000);
+            if (streamDone.get()) break;
 
             int serverContrib = 0;
             if (hasNewValue.getAndSet(false)) {
@@ -60,7 +49,7 @@ public class NumberStreamClient {
             }
 
             currentValue = currentValue + serverContrib + 1;
-            System.out.println("currentValue:" + currentValue);
+            log.info("currentValue:{}", currentValue);
         }
 
         channel.shutdown().awaitTermination(5, TimeUnit.SECONDS);
